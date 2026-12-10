@@ -1,0 +1,691 @@
+# Track details redesign — plan
+
+Branch `track-details-redesign` (experimental, no ticket yet). Tickets are written once the planning says how to split
+the work: single enhancement tickets, or enhancement tickets with development tickets below them.
+
+## State (2026-12-10)
+
+Planning phase, no code changes. Decided: inventory, plot review and work list, plot rework, main widget, arrange mode,
+limits, readout, overview map, track point info list, point table, filter pane, track info, activities in graphs, style
+window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix: QMS-1436, PR #1437 merged. Next: ticket 2 (Limits).
+
+## Goals
+
+1. Any number of graphs, placed freely in a grid; a graph may show more than one value.
+2. Layouts ("scenarios") the user saves; each track remembers its own. Project details has the same idea in its setups
+   (`CDiaryView::setParts()`, setup id stored in the project).
+3. Training data and analysis: deferred (see "Training data (goal 3) — deferred").
+4. Tabs, and the parts of "Info" above all, configurable: the user shows and hides information easily.
+
+## Constraints
+
+- Plain, idiomatic Qt/C++ widgets that contributors can read and patch. No HTML/CSS/JS (project details is HTML because
+  it must print; this dialog need not).
+- Nothing is removed: every function is kept or gets a new concept (inventory).
+- New versions read old data; old versions need not read new data, but do not break that on purpose when avoidable
+  (user).
+
+## Open questions
+
+- Training data: deferred, see "Training data (goal 3) — deferred".
+
+### Check when implementing
+
+- `.qms`: do older readers stop cleanly after `in >> trk.segs`, so new data can be appended there (Limits)?
+- The widget behind the modal arrange dialog repaints during the dialog's event loop (assumed).
+- What History allows on read-only tracks.
+- Overview "around the point": rendering fast enough while the focus moves; one hidden canvas per tab or shared;
+  which canvas is cloned as the source.
+- Overlay scroll bars that show only while scrolling (`SH_ScrollBar_Transient`, `qstyle.h:681`): worth a try; which
+  styles honour it is unknown.
+- Activity bands: light activity colours readable under several curves, light and dark scheme (render).
+- Doc shot framework: `CShotHandlers`, `CShotSynth` use plot classes (reviewer, not checked).
+
+## Tickets (split decided, not yet written)
+
+Each ticket small enough to review and to test on its own. One ticket at a time: write it, implement it, then revise
+the remaining list and its content here. The feature branch's parent ticket is written when its first development
+ticket starts. First: the plot bug fix.
+
+### On `dev`, each its own ticket and PR, one changelog line each
+
+1. Plot bug fix (done): QMS-1436, PR #1437: B1–B6, B16, B17, B18, B19, B21. B20 is by design.
+2. Limits: mode combo ("Automatic", "This track", "All tracks") for graphs and style, limits per value, `.qms` and
+   settings migration (Limits).
+3. Style tab: "Colour by", gradient fields at the legend ends (Style window).
+4. Point table (T1).
+5. Track point info list (I3).
+6. Overview map (I1).
+7. Filter list with one parameter area (F1–F4).
+
+4–7 replace today's widget in its tab and are built as self-contained widgets, so the redesign places them as parts
+unchanged.
+
+### Feature branch
+
+The parent enhancement ticket's branch (`QMS-nnnn`); `development` tickets below it merge into it by PR, no changelog
+line; the parent gets one when it goes to `dev`. `dev` keeps today's dialog until then.
+
+a. New plot classes (Plot rework); map profile, range tool, screenshot moved to them.
+b. Graphs: any number, graph dialog, two y axes, activity bands; readout (L2).
+c. Main widget: parts in a grid, header buttons, filter pane.
+d. Arrange dialog.
+e. Scenarios, settings migration.
+f. Track info part with its block dialog.
+g. Documentation pages and images.
+
+## Inventory
+
+Code: `src/qmapshack/gis/trk/CDetailsTrk.{h,cpp}`, `IDetailsTrk.ui`; plots `src/qmapshack/plot/`; limits
+`helpers/CLimit.{h,cpp}`. The widget opens as a canvas tab (`CGisItemTrk::edit()` → `CMainWindow::addWidgetToTab()`).
+
+Decision: **K** keep, **C** change concept, with the section holding the new concept.
+
+### Layout
+
+`splitter1` (vertical): plots on top, then `splitter2` (horizontal): header frame left, tab widget right; `splitter3`
+in the Info tab (`CDetailsTrk.cpp:133`). Splitter states, graph checkboxes and the visible tab (by name) are global
+settings in `TrackDetails`, not per track.
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| L1 | Plot strip | `framePlot` | Up to 3 plots stacked, always across the full width | C: graphs in a grid, any number (Main widget) |
+| L2 | Point/progress/range readout | `labelInfoTrkPt`, `labelInfoProgress`, `labelInfoRange` | Under the plots: hovered point (index, ele, slope, speed, surface, extension tags), progress to it (ascent, descent, distance, moving), selected range (ascent, descent, distance, time) | C: content kept (Readout) |
+
+### Header (left of the tabs, always visible)
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| H1 | Name | `lineName` | Edit the name; tab title follows while typing | K |
+| H2 | NoGo marker | `labelNogo` | Icon if the track is a NoGo line | K |
+| H3 | Read-only toggle | `toolReadOnly` | Lock/unlock; disabled on device | K |
+| H4 | Summary | `labelInfo` ← `getInfo(eFeatureNone)` | Length, ascent/descent, time+speed, moving time+speed, start, end, point count, energy use cycling, invalid data warnings | K: block of the Track info part |
+| H5 | Energy use cycling | `toolSetEnergyCycling` → `CEnergyCyclingDialog` | Physical model (weights, wind, rolling resistance, cadence, …) giving kcal; enabled only with time, elevation, slope | K: header button (Main widget) |
+
+### Tab Info
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| I1 | Overview map | `CPlotTrack plotTrack` | Track outline with hover marker | C: Overview map |
+| I2 | Comment, description, links | `textCmtDesc` | Shows them; links `comment`/`description`/`links` open editors | K: block of the Track info part |
+| I3 | Track point info list | `CTableTrkInfo treeTrackPointInfo` | Numbered point descriptions; edit, delete, hover sync. Help block instead when empty. Hidden with the main window's "show track info points" | C: Track point info list |
+
+### Tab Style
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| S1 | Colour source | `comboColorSource` | Solid colour, activity, or any data source (incl. categorical surface/way type) | K: Style window |
+| S2 | Solid colour | `comboColor` | Fixed colour map | K: Style window |
+| S3 | Activity colours | `CSelectActivityColor` | Colour per activity | K: Style window |
+| S4 | Gradient legend + min/max | `CColorLegend`, `spinLimitLow/High` | Range of the gradient | K: Style window |
+| S5 | Limit mode for the gradient | `toolLimitUsr/Auto/SysStyle` | Track's own / automatic (data min/max) / global | C: Limits |
+| S6 | Line width | `spinLineWidth`, `toolUserLineWith`/`toolDefLineWidth` | Width; per track or global | C: Limits |
+| S7 | Arrows | `checkWithArrows`, `toolUserArrow`/`toolDefArrow` | Direction arrows; per track or global; off for NoGo | C: Limits |
+
+### Tab Graphs
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| G1 | Show graph 1–3 | `checkGraph1..3` | Hide/show each plot (global setting) | C: Arrange mode |
+| G2 | Graph 1 = elevation profile | `CPlotProfile` | Fixed: GPS elevation, DEM elevation, interpolated elevation if enabled | C: one elevation plot, three series (Plot rework) |
+| G3 | Graph 2/3 source | `comboGraph2/3` | Any non-categorical data source except elevation; one value per graph; choice is global | C: graph dialog (Arrange mode) |
+| G4 | Y range per graph | `spinMin/MaxGraph1..3`, `toolLimit*Graph1..3` | Min/max with three modes each | C: Limits |
+
+### Plots (each of the 3, `IPlot`)
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| P1 | Hover sync | `IPlot::mouseMoveEvent` | Marker follows map, tables, other plots | K |
+| P2 | Range selection | `mouseReleaseEventNormal` | Click 1st point, click 2nd → on-plot options (`CScrOptRangeTrk`): hide, show, copy, activity; 3rd click resets | K |
+| P3 | Zoom and pan | `wheelEvent`; left drag (`IPlot.cpp:286-293`) | Wheel both axes; Ctrl vertical only, Alt horizontal only; reset; left drag pans | K: functions; the way may change with the plot implementation |
+| P4 | Context menu | `IPlot` ctor | Reset zoom, reset range, save PNG, add waypoint, add track point info, cut track | K: functions; how they are offered may change with the plot implementation |
+| P5 | Waypoint/info tags | `drawTags`, `drawTagLabels`; `CPlotProfile` | Icons of attached waypoints and numbered track point infos; "Show Labels" toggle (profile only, global) | K |
+| P6 | Activity bar | `drawActivities` | Activity icons and colours along the x axis | C: Activities in the graphs |
+| P7 | Legend | `drawLegend` | When a plot has 2+ lines (profile: GPS/DEM/Interp.) | K |
+
+### Tab Activity
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| A1 | Set activity | `pushSetActivities` → `CActivityTrk::getMenu` | Whole track (range: via P2) | K: header button (Main widget) |
+| A2 | Activity summary | `labelActivityInfo` ← `printSummary` | Per activity: distance, ascent, descent, time/speed total and moving | K: block of the Track info part |
+
+### Tab Surface
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| U1 | Surface/way type bars | `CSurfaceWidget` | Share bars per class, "Surfaces in detail"; hints when no database, too short, not in a project | K: block of the Track info part |
+
+### Tab Points
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| T1 | Point table | `CTableTrk` | Fixed columns: no., time, ele, delta, dist, speed, slope, ascent, descent, position; invalid marking; hover sync one way only (sets the focus, does not follow it: `CTableTrk::setMouseFocus` is empty, `CTableTrk.h:35`); double-click elevation to edit. No extension columns | C: Point table |
+
+### Tab Filter (disabled read-only and during a range selection)
+
+| # | Group | Filters | Decision |
+|---|---|---|---|
+| F1 | Reduce visible points | Douglas-Peucker, zero speed drift, invalid points, reset hidden, delete hidden | K: filter pane (Main widget) |
+| F2 | Elevation | Median, interpolate, replace from DEM, offset | K: filter pane (Main widget) |
+| F3 | Timestamp | New start time, obscure, speed (const / cycle / hike) | K: filter pane (Main widget) |
+| F4 | Miscellaneous | Remove extension, split segments, subpoints→points, terrain slope, change start point, cut loops, split track | K: filter pane (Main widget) |
+
+### Tab Hist.
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| Y1 | History | `CHistoryListWidget` | Select an entry; cut history before/after | K: header button (Main widget) |
+
+### Outside the dialog: other users of the plot classes
+
+| # | Function | Where | What it does | Decision |
+|---|---|---|---|---|
+| M1 | Map profile | `CCanvas.cpp:981-982` | `CPlotProfile` (elevation) of the selected track, small on the map (icon mode) or as its own window (window mode, `profileIsWindow()`); limits `limitsGraph1` | C: new plot classes, own controller, window/icon behaviour in `CCanvas` (Plot rework 2, 8, 9); shows elevation only, as today |
+| M2 | Screenshot | `print/CScreenshotDialog.cpp:113-117`, `144-149` | Builds a full `CPlotProfile` (normal mode) to render the elevation profile under the map image, for print and image; limits `limitsGraph1` | C: renderer without widget (Plot rework 1, 9); shows elevation only, as today |
+| M3 | Range tool | `mouse/range/CScrOptRangeTool.cpp:54-58` | `CPlot` (simple mode) with elevation (`ql:ele`); limits `limitsGraphRange` | C: the one elevation plot (Plot rework 9) |
+
+## Main widget
+
+### Parts
+
+Everything the dialog shows becomes a part:
+
+- **Information** (read, hover sync): graphs (any number), readout (L2), overview map (I1), track info (H4, I2, A2,
+  U1), track point info list (I3), point table (T1). Other parts than graphs once each.
+- **Tools** (change the track): style and colour (S1–S7), set activity (A1), filters (F1–F4), energy use (H5), history
+  (Y1).
+- **Always there** (header): name (H1), NoGo marker (H2), read-only (H3), scenario selector (goal 2).
+
+### Structure
+
+- Information parts are panels in a `QGridLayout` (`addWidget(w, row, col, rowSpan, colSpan)`). Arrange mode defines
+  the panels, their spans and the column/row proportions (stretch factors); the widget scales to the available size.
+- Normal view is static: no resize handles, no ×, no Parts button. Showing, hiding and placing parts happens only in
+  arrange mode.
+- No scroll area: the user sets up the scenario to fit the screen. Parts get small minimum sizes, so a dense scenario
+  shrinks instead of enlarging the main window.
+- Content that does not fit (size varies per track): content adapts first, then a scroll bar only when needed. Text
+  wraps, so no horizontal scrolling. Graphs and the overview map draw to the cell's size; the point table and the
+  info list scroll their rows.
+- Tools:
+  - Filters: a side pane: the grouped filter names on top, the selected filter's parameters and Apply below them
+    (one filter's parameters on screen at a time). Opened and closed by a "Filter" toggle in the header; closed by
+    default, its state is not part of a scenario; disabled read-only and during a range selection. The grid scales.
+  - Style: a small tool window from its header button; stays open until closed.
+  - History (its icon + text list), set activity (menu), energy (dialog): header buttons.
+  - On read-only tracks Style, Activity, Energy and Filter are disabled; History as today.
+- Rejected: docks (`QMainWindow` in the tab, every part a `QDockWidget` with `saveState()`/`restoreState()` as the
+  main window's, `CMainWindow.cpp:170`, `598`: a second dock system, a grid of N graphs is awkward); tabs kept with
+  configurable content.
+
+To build on: project details setups (`gis/prj/CDetailsPrj.cpp:398-419`, `CDetailsPrj.h:55-98`).
+
+### Scenarios
+
+As project details setups (`CDetailsPrj.cpp:41-43`, `458-474`, `CDetailsPrj.h:77`):
+
+- Fixed and user scenarios in the settings; fixed ones changeable, with reset. Save / save as / rename / delete in the
+  header (`CDetailsPrj.h:55-60`); a changed scenario is marked (*).
+- Ids are fixed: renaming keeps the id and tracks keep their scenario (project details makes a new id from the name,
+  `CDetailsPrj.cpp:587`).
+- The track stores only the scenario id in the `.qms`; unknown id → default. Switching is always allowed, also on
+  read-only and device tracks, and never adds a history entry (limits do, through `updateHistory`,
+  `CGisItemTrk.h:762`); the id is saved with normal tracks, not on devices (as
+  projects, `gis/prj/IGisProject.cpp:271-279`).
+- A scenario stores: the grid (parts, cells, spans, proportions), per graph its values and axes, point table columns,
+  profile "Show Labels".
+- Stored with the track instead: limits. Not stored (reset each time): filter pane, point table row filter, overview
+  zoom toggle. Global as today: surface details (`TrackDetails/surfaceDetails`, `CSurfaceWidget.cpp:68`). Graph
+  colours come from the theme.
+- Several tabs with one scenario: the "*" mark is per tab; saving in one tab updates the other open tabs with that
+  scenario unless they have unsaved changes of their own.
+
+### Old settings
+
+`showGraph1..3`, `splitterSizes1..3`, `visibleTabName`, `propGraph2/3`, `trackPointListState` are dropped (the default
+scenario takes their place) and removed from the settings once. `lineScale`, `showArrows` stay as the "All tracks"
+values for line width and arrows.
+
+## Arrange mode
+
+- **Dialog:** modal, with a grid editor built from `QTableWidget`; the widget behind it follows each change. The dialog
+  copies the scenario when it opens; OK keeps the changes and marks the scenario (*), Cancel restores the copy.
+- **Grid:** rows and columns set by number (`setRowCount/setColumnCount`); spans by merging a selected rectangle
+  (`QTableView::setSpan()`, `qtableview.h:81`), split to undo; proportions by dragging the column and row headers
+  (`QHeaderView::sectionResized`, `qheaderview.h:157`). The dialog rebuilds the table from the scenario data after
+  each change, so the rules are ours:
+  - adding a column/row: no span grows, the new cells are empty;
+  - removing the last column/row: spans reaching into it shrink by one, parts only in it go back to the unused list.
+- **Placing a part:** per cell, right-click, double-click or the Menu key opens a menu of the free parts plus "New
+  graph…"; a "Set part…" button does the same for the selected cell. A read-only list of unused parts beside the table.
+- **Graph dialog:** values, left/right axis (at most two units), one x axis (distance or time); offers only values that
+  work over that x axis. Opened from the arrange dialog ("New graph…", "Edit graph…") and from the graph's context menu
+  in normal view; a change marks the scenario (*). A graph whose value the track lacks keeps its place and shows "No
+  data for this track".
+- Rejected: arranging in place on the live widget (handles, "+" cells, draggable borders); a grid grown by drops; a
+  split tree; dragging from a parts list.
+
+## Plot rework
+
+### Plotting: own classes, not Qt
+
+- Qt Charts: deprecated since Qt 6.10 (doc.qt.io/qt-6/qtcharts-index.html).
+- Qt Graphs 2D: QML only. The 2D container `GraphsView` is a QML type; `QGraphsView` is a private header; the
+  GraphsWidgets module of 6.10.0 holds only 3D items (`/opt/Qt/6.10.0/gcc_64/include/QtGraphsWidgets`). From widgets
+  only through `QQuickWidget` and QML, against the constraint of plain Qt/C++ widgets.
+- Range selection and per-axis zoom: not mentioned in the Qt Graphs 2D docs; would stay own code.
+- Hardware-accelerated rendering (Metal, DirectX, OpenGL/Vulkan); a software renderer is not mentioned.
+- Both GPLv3 or commercial, no LGPL; QMapShack is GPLv3 or later.
+- Not installed with the system Qt 6.10.2 used by the build; `qt6-graphs-dev` 6.10.2 is in the package sources.
+
+Must keep: points along the track (waypoint and track point info tags), range selection with its on-plot options,
+activity bar, hover sync with map and tables.
+
+### Layers
+
+Users today (grep): `CDetailsTrk.cpp:107-109` (3 interactive plots), `CCanvas.cpp:981` (profile, icon/window),
+`CScrOptRangeTool.cpp:54` (simple), `CScreenshotDialog.cpp:115`, `147` (image), `shoot/CShotSelfTest.cpp:468`.
+
+| Layer | Class | Knows | Does |
+|-------|-------------------|-------|------|
+| Data | `CPlotData` with a list of series | nothing of Qt widgets or tracks | series (label, unit, colour, points in x space, y axis id), y axes, x markers (waypoints, info points), x ranges (any labelled, coloured range: activities, selection; later laps, climbs), y bands per y axis (later zones), focus x |
+| Style | `CPlotStyle` | — | a value instead of `eModeNormal/Icon/Window/Simple`: scales, labels, legend, line width, activity bar size, interaction on/off |
+| Render | `CPlotRenderer` | data + style | layout (margins, axes, legend) and painting into any `QPainter`/`QRect`; used by widget, screenshot, print, export |
+| Widget | `CPlotWidget : QWidget` | renderer, data | buffer (DPR-aware), shows the zoom range, reports wheel and drag; mouse → signals in x values (hover, click, range by two clicks, context menu); no track, no singletons |
+| Track | `CPlotController : QObject, INotifyTrk` | track, properties, limits | builds series from the track (elevation, DEM, interpolated, any property), maps x ↔ track point, holds the shared zoom range per x dimension, range state, context menu actions |
+
+### Decisions
+
+1. Renderer separate from the widget.
+2. One controller per dialog drives all its graphs; canvas profile and range tool get their own.
+3. Horizontal zoom/pan shared among graphs with the same x dimension (distance or time), held by the controller;
+   vertical zoom per graph.
+4. Up to two y axes per graph (left and right).
+5. Selection and activities placed by the x value (distance/time) of their begin and end track points, not by point
+   index.
+6. Limits per value instead of per graph slot (see Limits).
+7. Gestures as today: left drag pans, two clicks make a range.
+8. Window/icon behaviour (flags, Esc, geometry, click opens the editor) moves into `CCanvas`.
+9. Canvas profile, range tool, screenshot, self test and the doc shot framework (`shoot/CShotReplay.cpp:231-235` calls
+   `IPlot::slotStopRange` by name) move to the new classes on the branch. `CCombineTrk` keeps its preview
+   (`CPlotTrack`, `gis/trk/ICombineTrk.ui:207`). Old classes deleted before merge.
+10. Names: `CPlotData` (new content), `CPlotStyle`, `CPlotRenderer`, `CPlotWidget` (replaces `IPlot`, `CPlot`,
+    `CPlotProfile`), `CPlotController`; `CPlotAxis`/`CPlotAxisTime` kept; `ITrack` merged into `CPlotTrack`.
+11. An x dimension may have no track mapping (e.g. duration for a best-effort curve): no hover sync, no range.
+12. One range statistics function feeds the summary, the readout line, the range bubble and later a lap table.
+
+## Limits
+
+### How they work today
+
+`CLimit` (`helpers/CLimit.{h,cpp}`) modes: `eModeUser` (values stored with the track, in `.qms`), `eModeAuto`,
+`eModeSys` (settings `TrackDetails/<Graph1|2|3|Style>/<source>/min|max`, shared by every track in that mode; changing
+one updates all). Default `eModeAuto`.
+
+"Auto" is not the same on both tabs (`CGisItemTrk.h:765-770`): on Graphs it is the property's fixed min/max
+(`getMinProp()`, e.g. 0 for speed, else none → plot fits the data); on Style it is the track's data min/max
+(`getMin()`).
+
+The behaviour (three modes, two meanings of "Automatic") is intentional and stays; only its presentation changes
+(user). "This track" limits one track for its own reasons; "All tracks" gives every track without its own limits the
+same scale, so tracks can be compared.
+
+### Decisions
+
+1. Mode as a combo box ("Automatic", "This track", "All tracks") instead of three tool buttons; min/max editable only
+   for the last two. Line width and arrows (S6, S7) get the same combo with "This track" and "All tracks".
+2. Both meanings of "Automatic" stay, labelled: graphs "Automatic", style gradient "Automatic (track's range)".
+3. Limits per value and track. The "All tracks" scale is per value: every graph showing that value uses it. The style
+   gradient keeps its own limit (`colorSourceLimit`, `CGisItemTrk.h:770`).
+4. Graph limits are edited by "Limits…" in the graph's context menu: a small dialog "for this track", one row per value
+   of the graph, mode combo plus min/max.
+5. Migration: old `.qms` limits are taken by their stored `source`; a value stored twice: the one in user mode wins,
+   else the lower graph number. Old global limits (`TrackDetails/Graph<N>`) are dropped, users set them again; tracks
+   in old sys mode fall back to the data range (`helpers/CLimit.cpp:78`).
+6. `.qms`: limits are read before the segments (`gis/qms/serialization.cpp:593-605`). Keep writing the three old limit
+   records and append the new data after `trk.segs`, if older readers tolerate it (Check when implementing); `.qms`
+   version up.
+
+## Track info (H4, I2, A2, U1)
+
+- One part, "Track info": its blocks (summary H4, comment / description / links I2, activity summary A2, surfaces U1)
+  stacked in one cell; the scenario says which blocks are shown. One configurable cell takes less space than four
+  cells.
+- Blocks chosen and ordered in a "Track info" dialog (checkable list), opened from the arrange dialog ("Edit track
+  info…") and from the part's context menu in normal view; a change marks the scenario (*). As the graph dialog.
+- Summary (H4): the `getInfo()` text as today (`CGisItemTrk.cpp:404-546`), shared with tooltips and map hover.
+- Comment / description / links (I2), activity summary (A2), surfaces (U1): as today (`CDetailsTrk.cpp:142-145`,
+  `446-457`), moved into the part.
+- Blocks collapse to their title line; the part scrolls vertically as a whole when the open blocks do not fit.
+
+## Style window (S1–S7)
+
+Today one combo mixes solid colour, activity and every data source of the track (`CDetailsTrk.cpp:487-538`); the
+widgets below depend on the kind, and those of other kinds stay disabled, not hidden (limit buttons, lines 514-516).
+
+- "Colour by" as three choices: Solid, Activity, Value. Value adds a combo of the track's data sources (gradient or
+  categorical). Below, only the controls of the chosen kind.
+- Gradient limits, line width and arrows: the mode combo (Limits decision 1).
+- Solid: the fixed colour list as today (`IGisItem.cpp:129-144`; stored as a colour name, `gpxx:DisplayColor`).
+- Activity: the track's activities, each with its colour from the fixed list, as `CSelectActivityColor` today.
+- Gradient: the vertical legend (red = max at the top, blue = min at the bottom, `CColorLegend.cpp:219-222`) with the
+  max field at its top end and the min field at its bottom end. In "Automatic" the fields are read-only and show the
+  range in use; in "This track" / "All tracks" they are editable and the legend follows.
+- Categorical: the categories with their fixed colours as a list (`CSurface::classColor()`), no limits.
+- Switching "Colour by" keeps the settings of the other kinds. Today the solid colour survives (`trk.color` is not
+  touched), but any source change resets the style limits to the new source's values (`CLimit::setSource()`,
+  `helpers/CLimit.cpp:51-61`, called from `CGisItemTrk::setColorizeSource()`, `CGisItemTrk.cpp:2057-2062`).
+
+## Activities in the graphs (P6)
+
+Today every plot draws an activity bar at the bottom of its graph area (`plot/IPlot.cpp:1198-1269`): translucent
+green, 26 px high; per range a 3 px line in the activity colour, a start line, the icon if the range is ≥ 20 px wide.
+
+- Per graph, chosen in the graph dialog ("Show activities"), stored in the scenario; the default scenario shows them in
+  one graph only.
+- Background bands: each activity range tints the graph background lightly in its activity colour, the icon small at
+  the top of the band. No extra height; the curve stays visible. Replaces the bar and its hard-coded greens.
+
+## Readout (L2)
+
+Today three fixed columns under the graphs take much space; the range column is used only with a range (user).
+
+- Each graph shows the values of its lines in a small box at the focus line.
+- Point and progress as one thin line part, with surface and extension tags; when the cell is too narrow it drops
+  its least important values or wraps onto a second line, e.g. "Pt 2213 · 32.1 km · 1622 m · 7.2 %
+  · 11 km/h · ↗ 820 m ↘ 310 m · 2:05 h".
+- Range values in the range bubble on the plot (`CScrOptRangeTrk`, P2), and in the readout line while a range is set:
+  the bubble opens only after a plot's second click (`plot/IPlot.cpp:445`), not for a range from the point table or
+  the map.
+- Rejected: a range column; one block switching between point and range values.
+
+## Overview map (I1)
+
+Today: track outline on white, hover dot (`plot/ITrack.cpp:148-160`, `CPlotTrack.cpp`).
+
+- Map in the background, rendered like project details does: a hidden canvas cloned from the visible one
+  (`gis/prj/CDiaryTiles.cpp:126-135`: `saveConfig` → `new CCanvas(parent, "tiles")` → `loadConfig` →
+  `setupMapImages`; `zoomTo(area)` and polling until tiles are drawn, `:156-175`). Asynchronous, tiles may arrive late.
+  Other embedded canvases: `print/CPrintDialog.cpp:46`, `CRouterBRouterTilesSelect.cpp:82`.
+- Track drawn with its colour source / activity colours; selected range highlighted; start and end markers.
+- Shows the focused point (from table, graphs or list), so it is visible without switching to the map tab (#913).
+- Zoom: a toggle between two fixed views, "whole track" and "around the point"; two map images. "Around the point"
+  always centres on the point in focus (hover or click). Rendering speed is open, e.g. one image larger than the view,
+  panned while the point stays inside and re-rendered when it leaves. `CDiaryTiles` has a fixed 216 px
+  (`CDiaryTiles.cpp:30`) and a 10 s tile timeout (`:39`).
+- Rejected: waypoints and track point infos (too cluttered); click actions.
+
+## Track point info list (I3)
+
+Today: profile tags show both waypoints (`plot/CPlotProfile.cpp:109-117`) and numbered infos (`:128-135`).
+
+- One "along the track" list: attached waypoints and track point infos together, sorted by distance; each entry with
+  number, distance from start, elevation and text.
+- Clicking an entry sets the focus there (graphs, map, overview follow).
+- Edit and delete stay (context menu, double-click); help block when empty; "show track info points" off hides the
+  info entries, waypoints stay.
+- Rejected: "+" to add from the list (stays in the plot's context menu, `plot/IPlot.cpp:90`); merging into the point
+  table.
+
+## Point table (T1)
+
+Today: `CTableTrk : QTreeWidget` (`gis/trk/CTableTrk.h:26`), one `QTreeWidgetItem` per point built at once
+(`CTableTrk.cpp:137-216`), ten fixed columns (`CTableTrk.h:39-50`), double-click on elevation edits it
+(`CTableTrk.cpp:228`).
+
+- Model/view: a `QAbstractTableModel` over the track data instead of one item per point; scales to large tracks.
+- Columns chosen by the user: any value incl. extensions (heart rate, cadence, power, temperature); show/hide by the
+  header's context menu; part of the scenario.
+- Row filter: all, visible only, hidden, invalid, with info, selected range.
+- Range sync: selecting rows selects the range in the graphs and the other way round.
+- Follows the focus: hover in a graph or on the map scrolls it to the point.
+- Elevation edit by double-click (not on read-only tracks) and invalid marking stay.
+- Rejected: copying rows as CSV.
+
+Related: discussion #915 (ticket #913): the details dialog is a canvas tab, so switching to the map tab loses the track
+point focus. Branch `QMS-913` is not part of this plan (user).
+
+## Training data (goal 3) — deferred
+
+### What the track has today
+
+- Values per point: heart rate, cadence, power, temperature, speed, respiration rate from FIT
+  (`gis/fit2/CFit2Project.cpp:180-205`); GPX TrackPointExtension the same; all usable as graph and colour sources.
+- FIT session totals go into the track comment as text (`CFit2Project.cpp:221-266`); FIT laps are read but dropped
+  (`OnMesg(fit::LapMesg&)`, "Currently not supported", `:273-275`). A timer stop starts a new segment (`:277-290`).
+- FIT records without a position are skipped (`:200-205`): an indoor activity has no track.
+- Rider data exists only in the energy dialog (driver and bike weight, `CEnergyCycling.h:57-58`).
+
+### Common analyses (web research)
+
+- Time in zones (heart rate, power, speed), zones from max/resting heart rate or a functional threshold power.
+- Laps / intervals: from the device (FIT lap: `start_time`, elapsed vs timer time, sequential, non-overlapping;
+  developer.garmin.com/fit/file-types/activity) or made by the user / automatically.
+- Heart-rate load: TRIMP (Banister) = minutes × ΔHR ratio × e^(b × ΔHR ratio), ΔHR ratio = (HR − rest) / (max − rest),
+  b 1.92 men / 1.67 women; weak for intervals (HR lags).
+- Power: weighted average power (30 s rolling mean, 4th power, mean, 4th root), intensity = weighted / threshold,
+  load = hours × intensity² × 100. The common names (NP, IF, TSS) are trademarks of Peaksware: use neutral names.
+- Decoupling: power or speed per heart beat, first half vs second half of a steady stretch; < 5 % good.
+- Climbing: VAM = metres ascended per hour.
+- Best efforts: highest mean power / speed / lowest pace over fixed durations (5 s … 1 h).
+- Long-term load (fitness, fatigue over weeks), calendars, multi-track comparison: training platforms.
+
+### Deferred (user)
+
+Not part of the redesign. Possible features (laps, climbs, zones, key values like heart-rate load or weighted power,
+best-effort curve) wait for user feedback. The concepts must not block them; checked below.
+
+### Concepts checked against these features
+
+| Feature | Fits | Needed in the concept |
+|---|---|---|
+| Rider profile (max/rest HR, threshold power, weight) | Settings, not scenario. A default rider weight exists already (`personalWeight`, `CEnergyCycling.cpp:65`, `88`) | — |
+| Laps / climbs as ranges | Range state in the controller, range values in readout and bubble | `CPlotData` x ranges generic (any labelled range with colour), not only activities and selection |
+| Laps / climbs / zones as parts | Parts list | Zones for several values in one part (as Track info); "other parts than graphs once each" stays |
+| Zones as horizontal bands in graphs | — | `CPlotData`: y bands per y axis, beside x ranges |
+| Key values for track and range | Track info block; readout line; range bubble | One range statistics function used by summary, readout, bubble and a lap table |
+| Lap storage | — | No GPX element for laps; `.qms` appends after `trk.segs` (Limits decision 6). Decide with the feature |
+| Best-effort curve (x = duration) | Graph dialog | x dimension type open for an axis with no track mapping (no hover sync, no range) |
+| Indoor activity (no positions) | — | Out of scope: a track needs positions |
+
+## Plot classes — review
+
+All files in `src/qmapshack/plot/` were read in the first planning session and by two independent review agents;
+nothing was run. Paths are below `src/qmapshack/`. "Checked" = I read the quoted lines myself; the rest is from the
+agents' reports, not re-checked line by line.
+
+### Bugs — crash or wrong output
+
+| #  | Where | What | Status |
+|----|-------|------|--------|
+| B1 | `plot/IPlot.cpp:1439-1454` `setMouseRangeFocus()` | walks `ptRange++/--` over hidden points without bound: past the segment's vector when the hidden run reaches a segment/track end; both ends in one hidden run give `idxSel1 > idxSel2`, then `mid()` with a negative length highlights to the track end | fixed QMS-1436 |
+| B2 | `plot/IPlot.cpp:1230-1243` `drawActivities()` | `lines[0].points[trkptBeg->idxVisible]`: past the line's point when points without a value were skipped, marker height wrong in graphs with gaps; `trkptBeg` used before its null test. A hidden begin or end point cannot occur: activity start points and the last point are kept visible (`CActivityTrk.cpp:110-125`) | fixed QMS-1436 |
+| B3 | `plot/IPlot.cpp:1090` + `CPlot.cpp:74`, `CPlotProfile.cpp:102` | range highlight indexes the line by `idxVisible`, but points without a value were skipped: highlight shifted | fixed QMS-1436 |
+| B4 | `plot/CPlotProfile.cpp:140-142` | DEM `NOFLOAT` multiplied by `elevationFactor` (imperial) is no longer `NOFLOAT`: y max ~3e12, profile flat at the bottom | fixed QMS-1436 |
+| B5 | `plot/IPlot.cpp:53-55`, `99` | owner tag `IPlot<cnt>`, `cnt--` in the destructor: two living plots can share a tag (e.g. reopen details while the canvas profile exists) and fight over range mode | run: gdb shows details graph 3 and the map profile in window mode both `IPlot4`; fixed QMS-1436 |
+| B6 | `plot/IPlot.cpp:395-398`, `416-419` | click outside the graph area: `NOPOINT.x()` (INT_MAX) is turned into a track position; in idle state range mode starts anyway, plot and track state machines diverge; time axis: double ~1e10 to `quint32` (UB) | fixed QMS-1436 |
+| B7 | `plot/IPlot.cpp:245-249` | Esc `deleteLater()` in every mode; the range bubble is a focusable child of the plot, so Esc there can delete an embedded `CDetailsTrk::plot1..3` (raw pointers) | plausible, not run |
+| B8 | `plot/IPlot.cpp:776` | interpolation `oldPty + (pty-oldPty)/(left-oldPtx)`; correct form at `764` | checked |
+| B9 | `plot/IPlot.cpp:784` | `oldPtx/oldPty` still `NOINT` when the first point is right of the view: signed int overflow (UB) | agents |
+| B10 | `plot/CPlotProfile.cpp:132` | info tags of hidden points or points without elevation: `val2pt(2.1e9)` overflows `qRound` (asserts in debug) | checked (no filter) |
+| B11 | `plot/CPlot.cpp:74-75`, `CPlotAxisTime.cpp:25` | only y is filtered; points without time give x = `NOFLOAT` (`CPropertyTrk.cpp:58-60`): `int dSec` overflows, plot shows "No or bad data" | checked |
+| B12 | `plot/CPlotAxisTime.cpp:65-70` | ranges ≥ 60 h: axis invalid, multi-day tracks get no time plot | checked |
+| B13 | `plot/CPlotAxisTime.cpp:92-94` | labels in system local time, QMS uses `IUnit` time zone mode (default UTC) | checked (code), effect not run |
+| B14 | `plot/IPlot.cpp:805-808`, `1040` | 5+ lines read past `pens[4]`/`colors[4]` | checked |
+| B15 | `plot/IPlot.cpp:1410` | "Add Trackpoint Info" uses owner `"IPlot"`, not `ownerTag`: no-op while this plot owns range mode | checked |
+| B16 | `helpers/CLimit.cpp:140` | `setMax` marks the track changed only when `maxUser == NOFLOAT`, `setMin` tests `!=` (114) | run: after save, max change leaves no mark, min change marks; fixed QMS-1436 |
+| B17 | `gis/trk/CGisItemTrk.h:768` | `limitsGraphRange` uses the `TrackDetails/Graph3` cfg path; latent: the path is read only in `eModeSys` (`CLimit.cpp:76-79`, `100-102`), `limitsGraphRange` never leaves `eModeAuto` (no `setMode()`, not serialized) | fixed QMS-1436 |
+| B18 | map range tool, range statistics | range with both ends in one hidden run: negative distance and ascent, time ~1193046 h | fixed QMS-1436 |
+| B19 | track details header, range column | same range: speed "nankm/h" | fixed QMS-1436 |
+| B20 | range tool "set activity" | activity on a hidden range makes a hidden point visible again (point 29 of 27–31): by design, activity start points are kept visible (`CActivityTrk.cpp:110-125`) | no bug |
+| B21 | graphs, mouse focus | focus on a hidden point (distance `NOFLOAT`) draws the focus line at the left edge | fixed QMS-1436 |
+
+### Bugs — minor or latent
+
+- Zoom-in has no lower bound: int overflow in tics (`CPlotAxis.cpp:76`), `qRound` in `val2pt`, possible tic loop hang;
+  time axis < 1 s → "No or bad data" (agents, plausible).
+- Wheel ignores the delta size (touchpad zooms far too fast); delta 0 means zoom out; reads
+  `QApplication::keyboardModifiers()` instead of `e->modifiers()`, Shift+wheel does nothing (`IPlot.cpp:493-513`,
+  checked).
+- Override cursor stack unbalanced with the range bubble (`IPlot.cpp:217-226`, `IScrOpt`) (agents, plausible).
+- `setMouseRangeFocus()` drops a reset while the plot has no data; the old highlight comes back (`IPlot.cpp:1430`,
+  checked).
+- `NOFLOAT` y values drawn at the bottom edge (DEM gaps, metric) (`IPlot.cpp:754`).
+- `addLine` rejects a flat line (`!r.isValid()`, `IPlot.cpp:179`); `newLine` accepts it (checked).
+- `setScale()` with an invalid graph area in the wheel path (`IPlot.cpp:518`, `524`).
+- `CPlotAxis::zoom()` compares `qRound()`ed ranges (`CPlotAxis.cpp:246`).
+- Year 2038: `int t1` in `CPlotAxisTime.cpp:79`.
+- `ITrack`: stale preview when all tracks are removed (`ITrack.cpp:86`); infinite scale for a zero-extent line
+  (`121-133`); pole test differs between track and polygon input (`56-59`, top = north vs south).
+- HiDPI: buffers in logical pixels (`IPlot.cpp:214`, `ITrack.cpp:51`).
+- The destructor resets the track's focus and range whenever the track has no owner (`IPlot.cpp:98-107`), e.g. every
+  screenshot temp plot.
+- Non-monotonic time cuts the curve at the first point ≥ right (`IPlot.cpp:789-791`).
+- Decorations drawn over "No or bad data" when an axis is invalid.
+- `setSizeYLabel()` clears `rectX1Label` (`IPlot.cpp:616-618`).
+- `posMouse1.ry()` computed with the wrong origin and without the factor; only `.x()` is used.
+- `CPlotAxisTime.cpp:53-58`: 6000 s and 12000 s both use 600 s.
+
+### Engineering
+
+- **God class:** `IPlot.cpp` is 1471 lines; it does layout, axes, grid, legend, tags, activities, zoom/pan, a range
+  state machine parallel to the track's, context menu, track editing (hide/show/copy/activity/cut/waypoint/info), PNG
+  save dialog, tool window, canvas cursor and geometry.
+- **Singletons inside the plot:** `CMainWindow::self()` (map font 5×, canvas update 3×, `flipMouseWheel`,
+  `getElevationAt`, `isShowTrackInfoPoints`), `CCanvas::setOverrideCursor` (changes the map's cursor even when
+  embedded), `CGisWorkspace::self()`. The destructor `dynamic_cast`s its parent to `CCanvas` to save its geometry.
+- **Mode flags:** `eModeNormal/Icon/Window/Simple` tested at ~25 places (labels, margins, background, clicks, legend,
+  activity size, menu, tags, settings, window flags, palette, destructor). Icon/Window used only by `CCanvas`, Simple
+  only by the range tool. `eModeNormal` also exists in `CGisItemTrk`.
+- **Two elevation plots:** `CPlotProfile` (DEM, interpolation, tags) vs `CPlot` with `"ql:ele"` in the range tool
+  (`CScrOptRangeTool.cpp:58`).
+- **Model depends on view:** `CPropertyTrk::setupPlot(CPlot*)`; `CPropertyTrk.h` includes `CPlotData.h` unused;
+  `CPlot::setup()` writes `limit.setSource()` into the track's `CLimit`; `CGisItemTrk.cpp:1148` knows graph 1 is
+  elevation; canvas profile, screenshot and self test borrow `limitsGraph1`.
+- **Public mutable data:** all of `CPlotData`; ~40 protected `IPlot` fields poked by subclasses; public
+  `limitsGraph*`; `CLimit` friend of `CGisItemTrk`.
+- **Duplicates:** `CPlot::setLimits` ≡ `CPlotProfile::setLimits`; `setMouseFocus` ×2; `resetZoom` ≡ `slotResetZoom`;
+  distance label setup ×2; focus dot ×3; X/Y tic and grid functions mirrored; `CLimit` min/max copy-paste (source of
+  B16).
+- **Name hiding / overloads:** `setLimits()` non-virtual in `IPlot`, public slot of the same name in subclasses;
+  private `setMouseFocus(qreal, focusmode_e)` overloads the `INotifyTrk` one with another meaning.
+- **Axis code:** printf format strings built at runtime (`fmtsgl/fmtdbl`), `CPlotAxisTime` returns `"hh:mm:ss"` as a
+  "format"; `ticmark()` is a stateful iterator returning a member pointer; own `qLog10`; C casts.
+- **Layout:** `left` depends on the plot's own y scale width, so stacked graphs don't align; state held twice
+  (`left/right/top/bottom` and `rectGraphArea`, off by one); `setSizes()` from every setter; `fm` member overwritten
+  and shadowed 4×.
+- **`CLimit`:** opens `QSettings` on every `getMin/getMax`; six `std::function` arguments; hidden global registry
+  `allLimits`.
+- **Rendering tied to the widget:** `save()` resizes the widget; the screenshot dialog builds a full interactive plot
+  (registers with the track, menus, destructor side effects) to get an image.
+
+### Dead code (grep over `src/`)
+
+`CPlot` 9-argument ctor; `CPlotProfile(QWidget*)`, `CPlotProfile::setTrack()`; `CPlotTrack(CGisItemTrk*, QWidget*)`;
+`ITrack::save()`; `IPlot::save()` track point branch; `IPlot::setSolid()`/`solid`; `CPlotAxis::min()/max()`;
+`CPlotData::grid`, `focus`, `line_t::color`, `point_t::color`; `rectIconArea`, `rectTrackInfo` and setters;
+`CPlotAxis::initialized`, `points`, `scaleWidth` branch, `autoscale` branches; tic types other than `eTicNorm` and the
+save/restore in `drawGridX/Y`; `CPropertyTrk::property_t::max`; `#define Q 32` (`CPlotProfile.cpp:72`, checked);
+redundant `updateData()` after `setup()` (`CScrOptRangeTool.cpp:59`, checked).
+
+### Readability and project rules
+
+- Long functions: `mouseReleaseEventNormal` (408-490), `drawActivities`, `drawDecoration`, `drawYScale`,
+  `CPlotProfile::updateData`.
+- Misleading names: `save()` renders; `graphAreaContainsMousePos()` clamps; `posMouse1/2`; `*1` suffixes for a
+  second axis that doesn't exist; `IPlot`/`ITrack` are concrete; `actionPrint` labelled "Save…".
+- Magic numbers throughout (tic length, legend, activity bar `18/26, 3/3, 12/20, 8/16, 27`, margins, zoom 1.1);
+  colours hard-coded (`Qt::darkBlue`, grid green, red zoom bars).
+- Comments: typos ("save" → safe, "loosing", "a asprintf", "slots,too"), wrong references
+  (`CGisItem::registeredPlots`), narrating comments, commented-out code, `qDebug() << "ouch"`.
+- Rule violations: legend labels `"GPS"/"DEM"/"Interp."` not in `tr()`; `QPixmap` icon in `point_t`; `#define`
+  constant; missing `explicit`; `0` for a pointer (`CDetailsTrk.cpp:646-648`); `int` instead of Qt types; `///`
+  comments; slots without `slot` prefix; `INotifyTrk` in `CGisItemTrk.h`; `switch` without `eModeAuto`
+  (`CLimit.cpp:112`, `138`).
+
+### What blocks goal 1
+
+- One x and one y axis per plot (`CPlotData.h:85-86`); `line_t` has no unit or axis.
+- `lines[0]` is special (data checks, selection, activities by point index); selection should work in x-value space.
+- 4 fixed pens; slot 3 doubles as the selection colour; legend only with 2+ lines.
+- Limits per graph slot (`limitsGraph1..3`, serialised as exactly three, `gis/qms/serialization.cpp:518-520`);
+  "system" limits stored per slot + source instead of per source.
+- `CDetailsTrk` triplicated (`plot1..3`, widgets ×3, `sender()` dispatch).
+- Every plot is a full track editor with its own registration, menu, range owner and zoom: N graphs = N competing
+  owners, no shared x viewport.
+- No common margins: stacked graphs can't align.
+- Rendering tied to `QWidget`: no image/print/export path without a live widget.
+- x dimension as two enums (`CPlotData`, `CPropertyTrk`), translated in `CPlot::setup`.
+
+## Work to do — plot classes
+
+From "Plot classes — review"; details and file:line there.
+
+### Fix first on `dev` (QMS-1436, PR #1437)
+
+- [x] B1 `setMouseRangeFocus()`: bounded walk over hidden points, keep `idxSel1 <= idxSel2`
+- [x] B2 `drawActivities()`: null checks first; no index into `lines[0]` by `idxVisible`; hidden end point
+- [x] B3 range highlight: map `idxVisible` to the line's points, not 1:1
+- [x] B4 DEM `NOFLOAT` kept as `NOFLOAT` before `elevationFactor`
+- [x] B5 unique owner tag (no `cnt--`)
+- [x] B6 click outside the graph area: no focus, no range mode
+- [x] B16 `CLimit::setMax` `==` → `!=` (`CLimit.cpp:140`)
+- [x] B18, B19 range statistics with both ends in one hidden run: no negative values, no `nan`
+- [x] B17 (latent) `limitsGraphRange` own cfg path (`CGisItemTrk.h:768`)
+
+### Requirements and test cases for the new classes
+
+- [ ] B7 Esc deletes the plot only in window mode
+- [ ] B8 interpolation at the left edge (`IPlot.cpp:776`)
+- [ ] B9 `NOINT` start values in `getVisiblePolygon()` (`IPlot.cpp:784`)
+- [ ] B10 info tags: skip hidden points and points without elevation
+- [ ] B11 filter points without x (untimed points on a time axis)
+- [ ] B12 time axis for ranges ≥ 60 h, with dates
+- [ ] B13 time labels in the `IUnit` time zone
+- [ ] B14 more than 4 lines (palette)
+- [ ] B15 "Add Trackpoint Info" uses `ownerTag`
+- [ ] minor/latent list: zoom-in lower bound, wheel delta and modifiers, cursor stack, dropped range reset, `NOFLOAT`
+      y at the bottom, flat `addLine`, `setScale()` with invalid area, `qRound` zoom limit, 2038, `ITrack` stale
+      preview / zero extent / pole test, HiDPI buffers, destructor focus reset, non-monotonic time, decorations over
+      "No or bad data", `rectX1Label`, `posMouse1.ry()`, duplicate 600 s interval
+
+### Clean up
+
+- [ ] remove dead code (list in the review)
+- [ ] remove duplicates (`setLimits`, `setMouseFocus`, `resetZoom`/`slotResetZoom`, distance label, focus dot, X/Y
+      tics and grid, `CLimit` min/max)
+- [ ] fix comments: typos, wrong references, narration, commented-out code, `qDebug() << "ouch"`
+- [ ] project rules: `tr()` for legend labels, `QIcon` for tag icons, no `#define`, `explicit`, `nullptr`, Qt types,
+      `/** */` comments, `slot` prefix, `switch` with `eModeAuto`, `INotifyTrk` in its own header
+- [ ] magic numbers into named constants; colours from `CUiTheme` roles, never hard-coded or stored (README_CODING
+      rules 1–3); one plot style place
+- [ ] axis: label function instead of runtime printf formats; tics as a list from a const method; `std::log10`
+
+### Rework (goal 1; design in "Plot rework")
+
+- [ ] series data with unit, colour and y axis; several y axes per graph
+- [ ] selection, activities and tags in x-value space, not point index
+- [ ] `QWidget`-free renderer (widget, screenshot, print, export)
+- [ ] thin widget: events, DPR-aware buffer, zoom
+- [ ] one controller per dialog: track registration, shared x viewport, range, context menu
+- [ ] move track editing and canvas handling out of `IPlot`; no singletons in the plot (list in "Engineering")
+- [ ] replace the 4 mode flags by a style value; window/icon specifics into `CCanvas`
+- [ ] one elevation plot (elevation, DEM, interpolated as series); range tool uses it
+- [ ] limits keyed by value instead of `limitsGraph1..3`; `.qms` serialisation and settings migration
+- [ ] `CDetailsTrk`: graphs created in a loop, no `sender()` dispatch
+- [ ] common margins so graphs in a grid column align
+- [ ] model no longer depends on the view (`CPropertyTrk::setupPlot`, `CPlot::setup` writing the limit source)
+- [ ] `CLimit`: no `QSettings` per call, no hidden global registry
+- [ ] one x dimension type instead of two enums
+
+## Observations from a run
+
+Current `build/bin/qmapshack`, Vilsalpsee track from `doc/shots/fixtures/quickstart-database`, 1920×1040, default docks.
+
+- Bottom half: the header pane takes ~40 % of the width and is mostly empty; Style, Graphs, Activity, Surface and Filter
+  (collapsed) fill a fraction of their page.
+- Graphs tab, Auto mode: the disabled min/max boxes show `1000000.00m` / `0.00km/h` — not the range the plot uses.
+- Style tab, solid colour: disabled Maximum `-100.0`, Minimum `100.0` (min above max).
+- Top readout: three fixed columns; the range column shows `-` until a range is selected.
+- No sample track here has heart rate, cadence or power.

@@ -46,7 +46,9 @@ src/
   nothing was run and what would settle it. GUI steps (clicks, dialogs): run the app on `Xephyr :7` with its own
   `HOME`/`XDG_*` (`-c <conf>` replaces only the settings; the workspace database stays in `userDataPath()`, and a run
   stopped by `timeout` saves its state back into `<conf>`), drive it with `xdotool`, read `import -display :7 -window root` screenshots; stop both by PID.
-  The Xephyr window goes on the user's right monitor: `-screen <w>x<h>+<x>+<y>`, its offset from `xrandr --listmonitors`.
+  The Xephyr window goes on the user's right monitor (HDMI-1, x 3840): `-screen 1600x1000+3900+30`. A window as large
+  as the monitor is moved to the middle one by KWin. `$!` of a background start is not Xephyr's or the app's PID: take
+  it from `pgrep -f '<exact command line>'` and check with `ps` that it is gone.
   QMapTool finds its helper tools (`qmt_*`, GDAL) only through `PATH` on Linux: put `build/bin` first. A second start
   hands over to a running instance and exits, so start through `bash -c '… exec qmaptool …'` to stop it by its own PID.
   A map is keyed by the MD5 of its first 4096 bytes: a swapped file needs its key renamed in the config, and an
@@ -195,6 +197,11 @@ libc++, ASan).
   full `<prefix><locale>.qm`.
 
 ---
+
+## Stored data — compatibility
+
+New versions must read data written by old versions (`.qms`, databases, settings). Old versions need not read new
+data, but do not break that on purpose when it can be avoided.
 
 ## Code style
 
@@ -851,6 +858,13 @@ file.
   cancelled.
 - `waypoint-icon-resolution-plan.md` — 32 → 96 px waypoint icons, gated on storing `icon_t::focus`
   relative.
+
+### Track details redesign
+
+`.notes/track-details-plan.md`, branch `track-details-redesign`: goals, constraints, open questions, the inventory of
+`CDetailsTrk` with a decision per function, the decided concepts (main widget, arrange, plot rework, limits, readout,
+overview, info list, point table), the plot class review and "Work to do — plot classes" checklist. Planning phase;
+"State" at the top of the plan says where to continue.
 
 ### CMake — remaining
 
