@@ -5,11 +5,12 @@ the work: single enhancement tickets, or enhancement tickets with development ti
 
 ## State (2026-12-11)
 
-Tickets 1 to 3 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
+Tickets 1 to 4 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
 widget, arrange mode, limits, readout, overview map, track point info list, point table, filter pane, track info,
 activities in graphs, style window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix:
 QMS-1436, PR #1437 merged. Limits: QMS-1439, PR #1440 merged. Style tab: QMS-1441, PR #1442
-merged. Next: ticket 4 (Point table).
+merged. Point table model: QMS-1443, PR #1445 merged. Next: ticket 5 (Point table, columns and rows), QMS-1444 is
+written.
 
 ## Goals
 
@@ -55,12 +56,14 @@ ticket starts. First: the plot bug fix.
    track version 8 (Limits).
 3. Style tab (done): QMS-1441, PR #1442: "Color by", gradient fields at the legend ends, gradient limits per value
    (`CLimitSet`), `.qms` track version 9 (Style window, Limits).
-4. Point table (T1).
-5. Track point info list (I3).
-6. Overview map (I1).
-7. Filter list with one parameter area (F1–F4).
+4. Point table, model (done): QMS-1443, PR #1445: own model, selection, scroll position and column widths stay (Point
+   table).
+5. Point table, columns and rows: QMS-1444 (Point table). Check its size first, it may need a split.
+6. Track point info list (I3).
+7. Overview map (I1).
+8. Filter list with one parameter area (F1–F4).
 
-4–7 replace today's widget in its tab and are built as self-contained widgets, so the redesign places them as parts
+4–8 replace today's widget in its tab and are built as self-contained widgets, so the redesign places them as parts
 unchanged. The Style tab is no such widget: it was changed in place to keep the PR small. Each PR stays small; its size
 is checked before the work starts.
 
@@ -163,7 +166,7 @@ settings in `TrackDetails`, not per track.
 
 | # | Function | Where | What it does | Decision |
 |---|---|---|---|---|
-| T1 | Point table | `CTableTrk` | Fixed columns: no., time, ele, delta, dist, speed, slope, ascent, descent, position; invalid marking; hover sync one way only (sets the focus, does not follow it: `CTableTrk::setMouseFocus` is empty, `CTableTrk.h:35`); double-click elevation to edit. No extension columns | C: Point table |
+| T1 | Point table | `CTableTrk` | Fixed columns: no., time, ele, delta, dist, speed, slope, ascent, descent, position; invalid marking; hover sync one way only (sets the focus, does not follow it: `CTableTrk::setMouseFocus` is empty, `CTableTrk.h:37`); double-click elevation to edit. No extension columns | C: Point table |
 
 ### Tab Filter (disabled read-only and during a range selection)
 
@@ -434,11 +437,18 @@ Today: profile tags show both waypoints (`plot/CPlotProfile.cpp:109-117`) and nu
 
 ## Point table (T1)
 
-Today: `CTableTrk : QTreeWidget` (`gis/trk/CTableTrk.h:26`), one `QTreeWidgetItem` per point built at once
-(`CTableTrk.cpp:137-216`), ten fixed columns (`CTableTrk.h:39-50`), double-click on elevation edits it
-(`CTableTrk.cpp:228`).
+On `dev` since ticket 4: `CTableTrk : QTreeView` with the local model `CTrkPtModel` (`gis/trk/CTableTrk.cpp`), one row
+per track point, row = total index. Ten fixed columns (`CTableTrk::columns_t`), double-click on elevation edits it.
 
-- Model/view: a `QAbstractTableModel` over the track data instead of one item per point; scales to large tracks.
+- Same number of points: selection and scroll position stay. Other number: the selection is cleared, the row numbers
+  belong to other points.
+- Column widths and order are saved in `TrackDetails/trackPointListState`. When the details open, a column is widened to
+  its content, never made narrower.
+- A click on the track on the map selects the row (`CTableTrk::selectPoint`) without moving the focus.
+- Open, older than this work: ascent and descent show 2147482645m after a point without elevation.
+
+Ticket 5:
+
 - Columns chosen by the user: any value incl. extensions (heart rate, cadence, power, temperature); show/hide by the
   header's context menu; part of the scenario.
 - Row filter: all, visible only, hidden, invalid, with info, selected range.
