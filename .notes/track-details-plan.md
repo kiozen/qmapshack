@@ -5,12 +5,13 @@ the work: single enhancement tickets, or enhancement tickets with development ti
 
 ## State (2026-12-11)
 
-Tickets 1 to 4 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
+Tickets 1 to 5 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
 widget, arrange mode, limits, readout, overview map, track point info list, point table, filter pane, track info,
 activities in graphs, style window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix:
 QMS-1436, PR #1437 merged. Limits: QMS-1439, PR #1440 merged. Style tab: QMS-1441, PR #1442
-merged. Point table model: QMS-1443, PR #1445 merged. Point table columns: QMS-1446, PR #1448 merged. Next:
-QMS-1447 (Point table, rows), the second development ticket of ticket 5, QMS-1444.
+merged. Point table model: QMS-1443, PR #1445 merged. Point table columns: QMS-1446, PR #1448 merged. Point
+table rows: QMS-1447, PR #1449 merged. Changelog line of ticket 5: QMS-1444, PR #1450 open. Next: ticket 6 (Track point
+info list).
 
 ## Goals
 
@@ -58,8 +59,8 @@ ticket starts. First: the plot bug fix.
    (`CLimitSet`), `.qms` track version 9 (Style window, Limits).
 4. Point table, model (done): QMS-1443, PR #1445: own model, selection, scroll position and column widths stay (Point
    table).
-5. Point table, columns and rows: QMS-1444 (Point table), changelog line once both development tickets are done:
-   QMS-1446 columns (done, PR #1448), then QMS-1447 row filter, following the focus and range sync.
+5. Point table, columns and rows (done): QMS-1444 (Point table), changelog line PR #1450. Development tickets: QMS-1446
+   columns, PR #1448; QMS-1447 row filter, following the focus and range sync, PR #1449.
 6. Track point info list (I3).
 7. Overview map (I1).
 8. Filter list with one parameter area (F1–F4).
@@ -438,8 +439,9 @@ Today: profile tags show both waypoints (`plot/CPlotProfile.cpp:109-117`) and nu
 
 ## Point table (T1)
 
-On `dev` since ticket 4, columns since QMS-1446: `CTableTrk : QTreeView` with the local model `CTrkPtModel`
-(`gis/trk/CTableTrk.cpp`), one row per track point, row = total index. Ten fixed columns (`CTableTrk::columns_t`), then
+On `dev` since ticket 4, columns since QMS-1446, rows since QMS-1447: `CTableTrk : QTreeView` with the local model
+`CTrkPtModel` (`gis/trk/CTableTrk.cpp`), one row per track point that matches the filter; `pointIndex()` gets from the
+row to the total index, `rowByPoint()` back. Ten fixed columns (`CTableTrk::columns_t`), then
 one per other value of the track; double-click on elevation edits it.
 
 - Same number of points: selection and scroll position stay. Other number: the selection is cleared, the row numbers
@@ -447,6 +449,7 @@ one per other value of the track; double-click on elevation edits it.
 - When the details open, a column is widened to its content, never made narrower.
 - A click on the track on the map selects the row (`CTableTrk::selectPoint`) without moving the focus.
 - Open, older than this work: ascent and descent show 2147482645m after a point without elevation.
+  `CGisItemTrk.cpp` calculates with `NOINT` (code read). No ticket yet.
 
 Columns (QMS-1446):
 
@@ -459,17 +462,27 @@ Columns (QMS-1446):
 - With two tables open, the other one shows a changed selection at its next update. Order and width: the last closed
   wins.
 
-Ticket 5, rows (QMS-1447):
+Rows (QMS-1447):
 
-- Row filter: all, visible only, hidden, invalid, with info, selected range.
-- Range sync: selecting rows selects the range in the graphs and the other way round. A range has an owner
-  (`CGisItemTrk::setMode()`), the table cannot change one started in a graph or on the map.
-- The table takes the row as total index throughout; with a filter they differ (`data()`, `selectPoint()`,
-  `showNextInvalid()`, `slotSelectionChanged()`, `slotDoubleClicked()`, `widenColumn()`).
-- A new or missing column resets the model, `updateData()` selects only the current row again: a range would be lost.
-- Follows the focus: hover in a graph or on the map scrolls it to the point.
+- Row filter: all, visible, hidden, invalid, with description; not saved. No filter "selected range" (user). Flat buttons
+  with the number of points instead of a combobox (user), in a `QToolBar`: buttons that do not fit move into its menu,
+  so the row sets no minimum width. If the active filter is in the menu the row does not show which one is on.
+- A point that no longer matches after a change leaves the table, the next one is selected. After a change of the filter
+  nothing is selected if the point does not match.
+- Range sync: selecting rows selects the range in the graphs and on the map and the other way round. A range has an
+  owner (`CGisItemTrk::setMode()`), only the view that started it can change it. Filter and columns keep it, a step in
+  the history drops it.
+- Follows the focus: hover in a graph or on the map centers the row and frames it, the selection stays.
 - Elevation edit by double-click (not on read-only tracks) and invalid marking stay.
+- A column first shown under a filter can be too narrow: the hidden rows are not measured (user: leave it).
+- Shift+click after a change of the filter starts at the last clicked row, not at the start of the range.
 - Rejected: copying rows as CSV.
+
+Gaps, no ticket yet (code read, not tried):
+
+- "Select Range" on the map while the table owns the range: the tool opens and does not react, no message
+  (`CMouseRangeTrk.cpp` ignores the refused `setMode()`).
+- No hide, show or copy for a range selected in the table.
 
 Related: discussion #915 (ticket #913): the details dialog is a canvas tab, so switching to the map tab loses the track
 point focus. Branch `QMS-913` is not part of this plan (user).
