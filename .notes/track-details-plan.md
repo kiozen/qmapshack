@@ -477,12 +477,11 @@ Rows (QMS-1447):
 - A column first shown under a filter can be too narrow: the hidden rows are not measured (user: leave it).
 - Shift+click after a change of the filter starts at the last clicked row, not at the start of the range.
 - Rejected: copying rows as CSV.
+- While a widget holds a range no other widget can work on it (user). A click on the track on the map or into a graph
+  shows the "not possible" icon then, the table shows none (user: leave it). "Select Range" in the workspace menu does
+  not check it: the tool opens, but its buttons stay disabled.
 
-Gaps, no ticket yet (code read, not tried):
-
-- "Select Range" on the map while the table owns the range: the tool opens and does not react, no message
-  (`CMouseRangeTrk.cpp` ignores the refused `setMode()`).
-- No hide, show or copy for a range selected in the table.
+Possible extra, not planned: hide, show or copy for a range selected in the table.
 
 Related: discussion #915 (ticket #913): the details dialog is a canvas tab, so switching to the map tab loses the track
 point focus. Branch `QMS-913` is not part of this plan (user).
