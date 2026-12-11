@@ -5,10 +5,11 @@ the work: single enhancement tickets, or enhancement tickets with development ti
 
 ## State (2026-12-11)
 
-Tickets 1 and 2 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
+Tickets 1 to 3 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
 widget, arrange mode, limits, readout, overview map, track point info list, point table, filter pane, track info,
 activities in graphs, style window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix:
-QMS-1436, PR #1437 merged. Limits: QMS-1439, PR #1440 merged. Next: ticket 3 (Style tab).
+QMS-1436, PR #1437 merged. Limits: QMS-1439, PR #1440 merged. Style tab: QMS-1441, PR #1442
+merged. Next: ticket 4 (Point table).
 
 ## Goals
 
@@ -52,14 +53,16 @@ ticket starts. First: the plot bug fix.
 1. Plot bug fix (done): QMS-1436, PR #1437: B1–B6, B16, B17, B18, B19, B21. B20 is by design.
 2. Limits (done): QMS-1439, PR #1440: mode combo for graphs, gradient, line width and arrows, limits per value, `.qms`
    track version 8 (Limits).
-3. Style tab: "Colour by", gradient fields at the legend ends (Style window).
+3. Style tab (done): QMS-1441, PR #1442: "Color by", gradient fields at the legend ends, gradient limits per value
+   (`CLimitSet`), `.qms` track version 9 (Style window, Limits).
 4. Point table (T1).
 5. Track point info list (I3).
 6. Overview map (I1).
 7. Filter list with one parameter area (F1–F4).
 
 4–7 replace today's widget in its tab and are built as self-contained widgets, so the redesign places them as parts
-unchanged.
+unchanged. The Style tab is no such widget: it was changed in place to keep the PR small. Each PR stays small; its size
+is checked before the work starts.
 
 ### Feature branch
 
@@ -337,7 +340,7 @@ same scale, so tracks can be compared.
    for the last two. Line width and arrows (S6, S7) get the same combo with "This track" and "All tracks".
 2. Both meanings of "Automatic" stay, labelled: graphs "Automatic", style gradient "Automatic (track's range)".
 3. Limits per value and track. The "All tracks" scale is per value: every graph showing that value uses it. The style
-   gradient keeps its own limit (`colorSourceLimit`, `CGisItemTrk.h:770`).
+   gradient has its own set of limits, also per value (`colorLimits`, `CGisItemTrk.h:777`).
 4. Ticket 2 keeps min/max in the "Graphs" tab, with the mode combo instead of the three buttons. On the feature branch
    graph limits are edited by "Limits…" in the graph's context menu: a small dialog "for this track", one row per value
    of the graph, mode combo plus min/max.
@@ -347,6 +350,8 @@ same scale, so tracks can be compared.
 6. `.qms`: limits are read before the segments (`gis/qms/serialization.cpp:593-605`). Keep writing the three old limit
    records and append the new data after `trk.segs`; track version 8. Older readers ignore what follows `trk.segs`
    (each track is its own compressed buffer); a track they edit and save loses the limits per value.
+7. Ticket 3: the gradient limits follow the same way as a second list, track version 9. The old record keeps the
+   colorize source and its limits for older readers.
 
 ## Track info (H4, I2, A2, U1)
 
@@ -362,8 +367,8 @@ same scale, so tracks can be compared.
 
 ## Style window (S1–S7)
 
-Today one combo mixes solid colour, activity and every data source of the track (`CDetailsTrk.cpp:487-538`); the
-widgets below depend on the kind, and those of other kinds stay disabled, not hidden (limit buttons, lines 514-516).
+On `dev` since ticket 3, in `IDetailsTrk.ui` and `CDetailsTrk.cpp`. The gradient is right of the controls: on the left
+the radio buttons jump when it is hidden.
 
 - "Colour by" as three choices: Solid, Activity, Value. Value adds a combo of the track's data sources (gradient or
   categorical). Below, only the controls of the chosen kind.
@@ -374,9 +379,7 @@ widgets below depend on the kind, and those of other kinds stay disabled, not hi
   max field at its top end and the min field at its bottom end. In "Automatic" the fields are read-only and show the
   range in use; in "This track" / "All tracks" they are editable and the legend follows.
 - Categorical: the categories with their fixed colours as a list (`CSurface::classColor()`), no limits.
-- Switching "Colour by" keeps the settings of the other kinds. Today the solid colour survives (`trk.color` is not
-  touched), but any source change resets the style limits to the new source's values (`CLimit::setSource()`,
-  `helpers/CLimit.cpp:51-61`, called from `CGisItemTrk::setColorizeSource()`, `CGisItemTrk.cpp:2057-2062`).
+- Switching "Colour by" keeps the settings of the other kinds, and every value keeps its limits.
 
 ## Activities in the graphs (P6)
 
