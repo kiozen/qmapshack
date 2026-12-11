@@ -9,8 +9,8 @@ Tickets 1 to 4 are on `dev`, the rest is planned. Decided: inventory, plot revie
 widget, arrange mode, limits, readout, overview map, track point info list, point table, filter pane, track info,
 activities in graphs, style window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix:
 QMS-1436, PR #1437 merged. Limits: QMS-1439, PR #1440 merged. Style tab: QMS-1441, PR #1442
-merged. Point table model: QMS-1443, PR #1445 merged. Next: ticket 5 (Point table, columns and rows), QMS-1444 is
-written.
+merged. Point table model: QMS-1443, PR #1445 merged. Point table columns: QMS-1446, PR #1448 merged. Next:
+QMS-1447 (Point table, rows), the second development ticket of ticket 5, QMS-1444.
 
 ## Goals
 
@@ -58,7 +58,8 @@ ticket starts. First: the plot bug fix.
    (`CLimitSet`), `.qms` track version 9 (Style window, Limits).
 4. Point table, model (done): QMS-1443, PR #1445: own model, selection, scroll position and column widths stay (Point
    table).
-5. Point table, columns and rows: QMS-1444 (Point table). Check its size first, it may need a split.
+5. Point table, columns and rows: QMS-1444 (Point table), changelog line once both development tickets are done:
+   QMS-1446 columns (done, PR #1448), then QMS-1447 row filter, following the focus and range sync.
 6. Track point info list (I3).
 7. Overview map (I1).
 8. Filter list with one parameter area (F1–F4).
@@ -437,22 +438,35 @@ Today: profile tags show both waypoints (`plot/CPlotProfile.cpp:109-117`) and nu
 
 ## Point table (T1)
 
-On `dev` since ticket 4: `CTableTrk : QTreeView` with the local model `CTrkPtModel` (`gis/trk/CTableTrk.cpp`), one row
-per track point, row = total index. Ten fixed columns (`CTableTrk::columns_t`), double-click on elevation edits it.
+On `dev` since ticket 4, columns since QMS-1446: `CTableTrk : QTreeView` with the local model `CTrkPtModel`
+(`gis/trk/CTableTrk.cpp`), one row per track point, row = total index. Ten fixed columns (`CTableTrk::columns_t`), then
+one per other value of the track; double-click on elevation edits it.
 
 - Same number of points: selection and scroll position stay. Other number: the selection is cleared, the row numbers
   belong to other points.
-- Column widths and order are saved in `TrackDetails/trackPointListState`. When the details open, a column is widened to
-  its content, never made narrower.
+- When the details open, a column is widened to its content, never made narrower.
 - A click on the track on the map selects the row (`CTableTrk::selectPoint`) without moving the focus.
 - Open, older than this work: ascent and descent show 2147482645m after a point without elevation.
 
-Ticket 5:
+Columns (QMS-1446):
 
-- Columns chosen by the user: any value incl. extensions (heart rate, cadence, power, temperature); show/hide by the
-  header's context menu; part of the scenario.
+- The header's context menu shows and hides them, also part of the scenario later. `CTableTrk::columns`, shared by all
+  open tables, holds selection, order and width per value, also for values the track does not have; saved in
+  `TrackDetails/trackPointColumns`. `trackPointListState` of older versions is read if the new key is missing.
+- In Qt 6 `QHeaderView::restoreState()` adds sections if the state has more than the model: check `count()` after it.
+- `CInvalidTrk` uses the same class without `enableColumnSelection()`: fixed columns, nothing saved.
+- `updateSurface()` notifies by `eVisualSurface`; `eVisualTrkTable` would also rebuild `CTableTrkInfo`.
+- With two tables open, the other one shows a changed selection at its next update. Order and width: the last closed
+  wins.
+
+Ticket 5, rows (QMS-1447):
+
 - Row filter: all, visible only, hidden, invalid, with info, selected range.
-- Range sync: selecting rows selects the range in the graphs and the other way round.
+- Range sync: selecting rows selects the range in the graphs and the other way round. A range has an owner
+  (`CGisItemTrk::setMode()`), the table cannot change one started in a graph or on the map.
+- The table takes the row as total index throughout; with a filter they differ (`data()`, `selectPoint()`,
+  `showNextInvalid()`, `slotSelectionChanged()`, `slotDoubleClicked()`, `widenColumn()`).
+- A new or missing column resets the model, `updateData()` selects only the current row again: a range would be lost.
 - Follows the focus: hover in a graph or on the map scrolls it to the point.
 - Elevation edit by double-click (not on read-only tracks) and invalid marking stay.
 - Rejected: copying rows as CSV.
