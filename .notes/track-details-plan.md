@@ -7,7 +7,7 @@ the work: single enhancement tickets, or enhancement tickets with development ti
 
 Planning phase, no code changes. Decided: inventory, plot review and work list, plot rework, main widget, arrange mode,
 limits, readout, overview map, track point info list, point table, filter pane, track info, activities in graphs, style
-window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix: QMS-1436, PR #1437 merged. Next: ticket 2 (Limits).
+window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix: QMS-1436, PR #1437 merged. Next: ticket 2 (Limits), QMS-1439.
 
 ## Goals
 
@@ -49,7 +49,7 @@ ticket starts. First: the plot bug fix.
 ### On `dev`, each its own ticket and PR, one changelog line each
 
 1. Plot bug fix (done): QMS-1436, PR #1437: B1–B6, B16, B17, B18, B19, B21. B20 is by design.
-2. Limits: mode combo ("Automatic", "This track", "All tracks") for graphs and style, limits per value, `.qms` and
+2. Limits (QMS-1439): mode combo ("Automatic", "This track", "All tracks") for graphs and style, limits per value, `.qms` and
    settings migration (Limits).
 3. Style tab: "Colour by", gradient fields at the legend ends (Style window).
 4. Point table (T1).
