@@ -31,7 +31,6 @@ window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bu
 
 ### Check when implementing
 
-- `.qms`: do older readers stop cleanly after `in >> trk.segs`, so new data can be appended there (Limits)?
 - The widget behind the modal arrange dialog repaints during the dialog's event loop (assumed).
 - What History allows on read-only tracks.
 - Overview "around the point": rendering fast enough while the focus moves; one hidden canvas per tab or shared;
@@ -338,14 +337,15 @@ same scale, so tracks can be compared.
 2. Both meanings of "Automatic" stay, labelled: graphs "Automatic", style gradient "Automatic (track's range)".
 3. Limits per value and track. The "All tracks" scale is per value: every graph showing that value uses it. The style
    gradient keeps its own limit (`colorSourceLimit`, `CGisItemTrk.h:770`).
-4. Graph limits are edited by "Limits…" in the graph's context menu: a small dialog "for this track", one row per value
+4. Ticket 2 keeps min/max in the "Graphs" tab, with the mode combo instead of the three buttons. On the feature branch
+   graph limits are edited by "Limits…" in the graph's context menu: a small dialog "for this track", one row per value
    of the graph, mode combo plus min/max.
 5. Migration: old `.qms` limits are taken by their stored `source`; a value stored twice: the one in user mode wins,
    else the lower graph number. Old global limits (`TrackDetails/Graph<N>`) are dropped, users set them again; tracks
    in old sys mode fall back to the data range (`helpers/CLimit.cpp:78`).
 6. `.qms`: limits are read before the segments (`gis/qms/serialization.cpp:593-605`). Keep writing the three old limit
-   records and append the new data after `trk.segs`, if older readers tolerate it (Check when implementing); `.qms`
-   version up.
+   records and append the new data after `trk.segs`; track version 8. Older readers ignore what follows `trk.segs`
+   (each track is its own compressed buffer); a track they edit and save loses the limits per value.
 
 ## Track info (H4, I2, A2, U1)
 
