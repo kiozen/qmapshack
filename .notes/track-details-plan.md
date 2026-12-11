@@ -3,11 +3,12 @@
 Branch `track-details-redesign` (experimental, no ticket yet). Tickets are written once the planning says how to split
 the work: single enhancement tickets, or enhancement tickets with development tickets below them.
 
-## State (2026-12-10)
+## State (2026-12-11)
 
-Planning phase, no code changes. Decided: inventory, plot review and work list, plot rework, main widget, arrange mode,
-limits, readout, overview map, track point info list, point table, filter pane, track info, activities in graphs, style
-window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix: QMS-1436, PR #1437 merged. Next: ticket 2 (Limits), QMS-1439.
+Tickets 1 and 2 are on `dev`, the rest is planned. Decided: inventory, plot review and work list, plot rework, main
+widget, arrange mode, limits, readout, overview map, track point info list, point table, filter pane, track info,
+activities in graphs, style window. Training data (goal 3) deferred. Ticket split decided (Tickets). Plot bug fix:
+QMS-1436, PR #1437 merged. Limits: QMS-1439, PR #1440 merged. Next: ticket 3 (Style tab).
 
 ## Goals
 
@@ -49,8 +50,8 @@ ticket starts. First: the plot bug fix.
 ### On `dev`, each its own ticket and PR, one changelog line each
 
 1. Plot bug fix (done): QMS-1436, PR #1437: B1–B6, B16, B17, B18, B19, B21. B20 is by design.
-2. Limits (QMS-1439): mode combo ("Automatic", "This track", "All tracks") for graphs and style, limits per value, `.qms` and
-   settings migration (Limits).
+2. Limits (done): QMS-1439, PR #1440: mode combo for graphs, gradient, line width and arrows, limits per value, `.qms`
+   track version 8 (Limits).
 3. Style tab: "Colour by", gradient fields at the legend ends (Style window).
 4. Point table (T1).
 5. Track point info list (I3).
@@ -316,7 +317,7 @@ Users today (grep): `CDetailsTrk.cpp:107-109` (3 interactive plots), `CCanvas.cp
 
 ## Limits
 
-### How they work today
+### How they worked before ticket 2
 
 `CLimit` (`helpers/CLimit.{h,cpp}`) modes: `eModeUser` (values stored with the track, in `.qms`), `eModeAuto`,
 `eModeSys` (settings `TrackDetails/<Graph1|2|3|Style>/<source>/min|max`, shared by every track in that mode; changing
@@ -672,7 +673,7 @@ From "Plot classes — review"; details and file:line there.
 - [ ] move track editing and canvas handling out of `IPlot`; no singletons in the plot (list in "Engineering")
 - [ ] replace the 4 mode flags by a style value; window/icon specifics into `CCanvas`
 - [ ] one elevation plot (elevation, DEM, interpolated as series); range tool uses it
-- [ ] limits keyed by value instead of `limitsGraph1..3`; `.qms` serialisation and settings migration
+- [x] limits keyed by value instead of `limitsGraph1..3`; `.qms` serialisation (QMS-1439)
 - [ ] `CDetailsTrk`: graphs created in a loop, no `sender()` dispatch
 - [ ] common margins so graphs in a grid column align
 - [ ] model no longer depends on the view (`CPropertyTrk::setupPlot`, `CPlot::setup` writing the limit source)
