@@ -1,8 +1,8 @@
 # QMS-1451 — state (2026-12-11)
 
-Untracked on purpose, with `QMS-1451-test/`. Delete both when the ticket is done.
+Committed on branch `QMS-1451` with `QMS-1451-test/`. Delete both on the branch before the PR.
 
-Ticket posted: ascent and descent show 2147482745m after a point without elevation. Nothing started, no branch yet.
+Ticket posted: ascent and descent show 2147482745m after a point without elevation. Branch `QMS-1451` holds only these notes; the fix is not started.
 
 ## Next
 
